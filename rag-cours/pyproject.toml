@@ -8,7 +8,10 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "pymupdf>=2.2",
     "python-dotenv>=1.2.4",
+    "regex>=2026.11.25",
+    "tokenizers>=0.23.3",
 ]
 
 [build-system]
@@ -22,3 +25,5 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["ignore:builtin type .* has no __module__ attribute:DeprecationWarning"]
+

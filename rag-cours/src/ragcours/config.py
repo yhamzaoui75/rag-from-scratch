@@ -27,7 +27,6 @@ class Settings:
     llm_provider: str
     llm_model: str
     llm_base_url: str
-    # repr=False : la clé n'apparaît jamais quand on affiche l'objet (logs, print).
     openai_api_key: str | None = field(default=None, repr=False)
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     chunk_size: int = 512
