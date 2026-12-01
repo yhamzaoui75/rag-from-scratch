@@ -17,12 +17,17 @@ from ragcours.loader import (
     Page,
     clean_text,
     find_repeated_lines,
+    is_table_of_contents,
     load_directory,
     load_pdf,
     normalize_line,
     remove_lines,
 )
 
+
+# --------------------------------------------------------------------------
+# Fixture : fabrique de PDF de test
+# --------------------------------------------------------------------------
 @pytest.fixture
 def make_pdf(tmp_path):
     """Renvoie une fonction qui crée un PDF dont chaque élément de
@@ -41,6 +46,9 @@ def make_pdf(tmp_path):
     return _make
 
 
+# --------------------------------------------------------------------------
+# clean_text
+# --------------------------------------------------------------------------
 def test_clean_text_expands_ligatures():
     # "ﬁ" (U+FB01) est un seul caractère : sans normalisation,
     # "deﬁnition" ne correspondrait jamais à la requête "definition".
@@ -69,6 +77,9 @@ def test_clean_text_strips_lines_and_ends():
     assert clean_text("   hello  \n   world   ") == "hello\nworld"
 
 
+# --------------------------------------------------------------------------
+# Détection des en-têtes / pieds de page répétés
+# --------------------------------------------------------------------------
 def test_normalize_line_replaces_numbers():
     assert normalize_line("  5 / 76 ") == "# / #"
     assert normalize_line("Statistical Learning 12") == "Statistical Learning #"
@@ -129,6 +140,42 @@ def test_remove_lines_uses_normalized_form():
     assert remove_lines(text, {"My Course", "# / #"}) == "real content"
 
 
+# --------------------------------------------------------------------------
+# Table des matières
+# --------------------------------------------------------------------------
+def test_table_of_contents_page_is_detected():
+    toc = "\n".join(
+        ["Contents", "1 Introduction . . . . . . . . 3", "1.1 Setting . . . . . . . 4",
+         "2 Kernels . . . . . . . . . 12", "2.1 Mercer theorem", "3 Boosting ........ 30"]
+    )
+    assert is_table_of_contents(toc)
+
+
+def test_mathematical_ellipsis_is_not_a_table_of_contents():
+    text = "\n".join(
+        ["Let x1, ..., xn be i.i.d. samples.", "Then the empirical mean converges.",
+         "We write f(x1), ..., f(xn) for the values.", "This holds almost surely."]
+    )
+    assert not is_table_of_contents(text)
+
+
+def test_title_page_with_a_few_toc_lines_is_kept():
+    # 1 ligne à points de conduite sur 7 (14 %) : sous le seuil de 20 %.
+    text = "\n".join(
+        ["Optimization for Machine Learning", "Lecture notes", "Abstract",
+         "This course introduces stochastic optimization.", "It covers SGD and variance reduction.",
+         "Contents", "1 Introduction . . . . . . . . 3"]
+    )
+    assert not is_table_of_contents(text)
+
+
+def test_empty_text_is_not_a_table_of_contents():
+    assert not is_table_of_contents("")
+
+
+# --------------------------------------------------------------------------
+# load_pdf (intégration)
+# --------------------------------------------------------------------------
 def test_load_pdf_returns_pages_with_metadata(make_pdf):
     bodies = [
         "Hoeffding inequality bounds the deviation of a sum",
@@ -165,6 +212,16 @@ def test_load_pdf_drops_near_empty_pages_but_keeps_original_numbers(make_pdf):
     assert [p.page for p in pages] == [1, 3]
 
 
+def test_load_pdf_drops_table_of_contents_but_keeps_numbers(make_pdf):
+    toc = "Contents\n1 Intro . . . . . . . 2\n2 Kernels . . . . . . 3\n3 Boosting . . . . . 4"
+    path = make_pdf(
+        "notes.pdf",
+        [toc, "the first chapter introduces the setting of the course", "kernels are positive definite functions here"],
+    )
+    pages = load_pdf(path)
+    assert [p.page for p in pages] == [2, 3]
+
+
 def test_page_is_immutable(make_pdf):
     path = make_pdf("c.pdf", ["enough words on this single page here"])
     page = load_pdf(path)[0]
@@ -173,6 +230,9 @@ def test_page_is_immutable(make_pdf):
         page.page = 99
 
 
+# --------------------------------------------------------------------------
+# load_directory
+# --------------------------------------------------------------------------
 def test_load_directory_reads_all_pdfs_in_sorted_order(make_pdf, tmp_path):
     text = "a sentence with clearly more than five words"
     make_pdf("b_course.pdf", [text])

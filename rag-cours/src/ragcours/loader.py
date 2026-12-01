@@ -23,11 +23,29 @@ from pathlib import Path
 
 import pymupdf
 
+# Une suite de chiffres : sert à rendre identiques "Statistical Learning 5"
+# et "Statistical Learning 6".
 _DIGITS = re.compile(r"\d+")
+
+# Une lettre ou un chiffre, un tiret, un retour à la ligne, puis une lettre ou
+# un chiffre : c'est une césure de fin de ligne ("esti-\nmator").
 _HYPHENATION = re.compile(r"(\w)-\n(\w)")
+
+# Puces des slides, suivies d'éventuels espaces : puces Unicode classiques
+# (Beamer, HTML) et caractères de la « zone d'usage privé » Unicode
+# (U+E000 à U+F8FF), où PowerPoint range ses puces Wingdings (ex. U+F07D).
 _BULLETS = re.compile(r"[▶•⋄►▪\ue000-\uf8ff]\s*")
+
+# Espaces et tabulations répétés (mais pas les retours à la ligne).
 _HORIZONTAL_SPACES = re.compile(r"[ \t]+")
+
+# Trois retours à la ligne ou plus : on les réduit à une seule ligne vide.
 _MANY_NEWLINES = re.compile(r"\n{3,}")
+
+# Points de conduite d'une table des matières : au moins 4 points,
+# espacés ou non (". . . ." ou "...."). Trois points ("x1, ..., xn")
+# ne suffisent pas, pour ne pas confondre avec une ellipse mathématique.
+_DOT_LEADER = re.compile(r"(?:\.\s?){4,}")
 
 
 @dataclass(frozen=True)
@@ -143,15 +161,30 @@ def clean_text(text: str) -> str:
     return text.strip()
 
 
+def is_table_of_contents(text: str, min_ratio: float = 0.2) -> bool:
+    """Indique si une page est une table des matières (via ses points de conduite).
+
+    Renvoie True si au moins `min_ratio` (20 % par défaut) des lignes non vides 
+    contiennent des points de conduite (". . . . 104"). Ces pages ne répondent à 
+    aucune question mais rassemblent tous les titres du cours : leurs chunks 
+    agissent comme des "aimants" dans le top-k et évitent d'être indexés. 
+    Une page vide renvoie False.
+    """
+    lines = _non_empty_lines(text)
+    if not lines:
+        return False
+    leader_lines = sum(1 for line in lines if _DOT_LEADER.search(line))
+    return leader_lines / len(lines) >= min_ratio
+
+
 def load_pdf(path: Path, min_words: int = 5, course: str | None = None) -> list[Page]:
     """Charge un PDF et renvoie ses pages nettoyées, sans les pages quasi vides.
     
     Les en-têtes sont détectés sur l'ensemble du document avant d'être retirés 
-    page par page. Les pages de moins de `min_words` mots (ex: slides avec 
+    page par page. Les pages de moins de 'min_words' mots (ex: slides avec 
     seulement une figure) sont écartées, mais les numéros de page d'origine 
     (commençant à 1) sont strictement conservés pour garantir des citations exactes.
     """
-
     path = Path(path)
     raw_pages = extract_raw_pages(path)
     repeated_lines = find_repeated_lines(raw_pages)
@@ -162,6 +195,8 @@ def load_pdf(path: Path, min_words: int = 5, course: str | None = None) -> list[
         without_headers = remove_lines(raw_text, repeated_lines)
         cleaned = clean_text(without_headers)
         if len(cleaned.split()) < min_words:
+            continue
+        if is_table_of_contents(cleaned):
             continue
         pages.append(
             Page(text=cleaned, source=path.name, page=page_number, course=course_name)
