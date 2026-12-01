@@ -1,8 +1,8 @@
 """Découpage des pages de cours en chunks pour la recherche.
 
 Un chunk est l'unité que l'on encode en un vecteur et que l'on
-renvoie au LLM (brique 7). Ce module transforme la liste de 'Page'
-produite par le loader en une liste de 'Chunk', avec deux stratégies :
+renvoie au LLM. Ce module transforme la liste de 'Page' produite
+par le loader en une liste de 'Chunk', avec deux stratégies :
 
 - "fixed"     : fenêtre glissante de mots, taille mesurée en tokens. C'est la
                 baseline : simple, prévisible, mais elle coupe au milieu des
